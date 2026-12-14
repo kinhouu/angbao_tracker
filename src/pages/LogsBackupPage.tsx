@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Download, Upload } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { logAction } from '../lib/audit'
+import { currentUserId } from '../lib/data'
 
 interface Log {
   id: string; action_type: string; details: string | null; ip_address: string | null; country: string | null
@@ -37,7 +38,7 @@ export default function LogsBackupPage() {
     a.download = `angbao-backup-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     URL.revokeObjectURL(a.href)
-    await logAction('EXPORT_JSON', 'Exported backup')
+    void logAction('EXPORT_JSON', 'Exported backup')
     load()
   }
 
@@ -61,8 +62,7 @@ export default function LogsBackupPage() {
         }
       }
     }
-    const { data: u } = await supabase.auth.getUser()
-    const uid = u.user!.id
+    const uid = await currentUserId()
     const counts: string[] = []
     // Parents first so foreign keys resolve.
     for (const t of TABLES) {
@@ -72,7 +72,7 @@ export default function LogsBackupPage() {
       if (err) return setError(`Import failed at ${t}: ${err.message}`)
       counts.push(`${t}: ${rows.length}`)
     }
-    await logAction('IMPORT_JSON', counts.join(', '))
+    void logAction('IMPORT_JSON', counts.join(', '))
     setMsg(`Imported — ${counts.join(', ')}`)
     load()
   }

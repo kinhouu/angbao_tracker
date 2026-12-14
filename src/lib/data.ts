@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from './supabase'
 
 export interface Denomination { id: string; user_id: string; value: number; label: string; total_quantity: number; is_new_notes: boolean }
@@ -16,6 +16,8 @@ export interface ReceivedRecord {
   amount: number; method: 'cash' | 'paynow'; notes: string | null
 }
 
+type TableKey = 'denominations' | 'categories' | 'beneficiaries' | 'records' | 'received'
+
 export interface AppData {
   denominations: Denomination[]
   categories: Category[]
@@ -24,45 +26,71 @@ export interface AppData {
   received: ReceivedRecord[]
   loading: boolean
   error: string
-  reload: () => Promise<void>
+  /** Refetch only the given tables (all by default). */
+  reload: (tables?: TableKey[]) => Promise<void>
+  /** Instantly apply a change to a record in local state (optimistic UI). */
+  patchRecord: (id: string, patch: Partial<AngbaoRecord>) => void
 }
 
-export function useAppData(): AppData {
-  const [state, setState] = useState({
-    denominations: [] as Denomination[],
-    categories: [] as Category[],
-    beneficiaries: [] as Beneficiary[],
-    records: [] as AngbaoRecord[],
-    received: [] as ReceivedRecord[],
-  })
+const empty = {
+  denominations: [] as Denomination[],
+  categories: [] as Category[],
+  beneficiaries: [] as Beneficiary[],
+  records: [] as AngbaoRecord[],
+  received: [] as ReceivedRecord[],
+}
+
+const QUERIES: Record<TableKey, () => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>> = {
+  denominations: () => supabase.from('denominations').select('*').order('value'),
+  categories: () => supabase.from('categories').select('*').order('name'),
+  beneficiaries: () => supabase.from('beneficiaries').select('*').order('name'),
+  records: () => supabase.from('angbao_records').select('*'),
+  received: () => supabase.from('received_records').select('*'),
+}
+const ALL: TableKey[] = ['denominations', 'categories', 'beneficiaries', 'records', 'received']
+
+const DataCtx = createContext<AppData | null>(null)
+
+/** Loads all data once and shares it across pages so navigating doesn't refetch everything. */
+export function DataProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState(empty)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const reload = useCallback(async () => {
-    const [d, c, b, r, rc] = await Promise.all([
-      supabase.from('denominations').select('*').order('value'),
-      supabase.from('categories').select('*').order('name'),
-      supabase.from('beneficiaries').select('*').order('name'),
-      supabase.from('angbao_records').select('*'),
-      supabase.from('received_records').select('*'),
-    ])
-    const err = [d, c, b, r, rc].find((x) => x.error)?.error
+  const reload = useCallback(async (tables: TableKey[] = ALL) => {
+    const results = await Promise.all(tables.map((t) => QUERIES[t]()))
+    const err = results.find((x) => x.error)?.error
     setError(err ? err.message : '')
-    setState({
-      denominations: (d.data ?? []) as Denomination[],
-      categories: (c.data ?? []) as Category[],
-      beneficiaries: (b.data ?? []) as Beneficiary[],
-      records: (r.data ?? []) as AngbaoRecord[],
-      received: (rc.data ?? []) as ReceivedRecord[],
+    setState((prev) => {
+      const next = { ...prev } as Record<TableKey, unknown[]>
+      tables.forEach((t, i) => { if (!results[i].error) next[t] = results[i].data ?? [] })
+      return next as unknown as typeof prev
     })
     setLoading(false)
   }, [])
 
+  const patchRecord = useCallback((id: string, patch: Partial<AngbaoRecord>) => {
+    setState((prev) => ({ ...prev, records: prev.records.map((r) => (r.id === id ? { ...r, ...patch } : r)) }))
+  }, [])
+
   useEffect(() => {
     reload()
+    const onSeed = () => reload(['denominations', 'categories'])
+    window.addEventListener('angbao:seeded', onSeed)
+    return () => window.removeEventListener('angbao:seeded', onSeed)
   }, [reload])
 
-  return { ...state, loading, error, reload }
+  const value = useMemo(
+    () => ({ ...state, loading, error, reload, patchRecord }),
+    [state, loading, error, reload, patchRecord],
+  )
+  return createElement(DataCtx.Provider, { value }, children)
+}
+
+export function useAppData(): AppData {
+  const ctx = useContext(DataCtx)
+  if (!ctx) throw new Error('useAppData must be used inside DataProvider')
+  return ctx
 }
 
 export const sgd = (n: number) => `$${Number(n || 0).toLocaleString('en-SG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
@@ -90,4 +118,10 @@ export function committedNotes(records: AngbaoRecord[], year: number): Record<st
 
 export function breakdownTotal(bb: Record<string, number>): number {
   return Object.entries(bb).reduce((s, [k, q]) => s + Number(k) * Number(q), 0)
+}
+
+/** Cached local session user id — avoids a network round trip (auth.getUser) on every write. */
+export async function currentUserId(): Promise<string> {
+  const { data } = await supabase.auth.getSession()
+  return data.session!.user.id
 }

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { logAction } from '../lib/audit'
 import {
-  EXTRA_YEARS_KEY, allYears, breakdownTotal, loadExtraYears, sgd, useAppData,
+  EXTRA_YEARS_KEY, allYears, currentUserId, breakdownTotal, loadExtraYears, sgd, useAppData,
   type AngbaoRecord, type Status,
 } from '../lib/data'
 
@@ -83,9 +83,9 @@ function Giving({ data, years }: { data: Data; years: number[] }) {
     if (total <= 0) return setError('Enter at least one note')
     const cat = data.categories.find((c) => c.id === ben.category_id)
     const bill_breakdown = Object.fromEntries(Object.entries(qty).filter(([, q]) => q > 0))
-    const { data: u } = await supabase.auth.getUser()
+    const uid = await currentUserId()
     const { error: err } = await supabase.from('angbao_records').insert({
-      user_id: u.user!.id,
+      user_id: uid,
       year,
       beneficiary_id: ben.id,
       beneficiary_name_snapshot: ben.name,
@@ -98,16 +98,20 @@ function Giving({ data, years }: { data: Data; years: number[] }) {
       packet_description: desc.trim() || null,
     })
     if (err) return setError(err.message)
-    await logAction('ADD_ANGBAO', `${ben.name} ${year} ${sgd(total)}`)
+    void logAction('ADD_ANGBAO', `${ben.name} ${year} ${sgd(total)}`)
     setQty({}); setDesc(''); setBenId('')
-    data.reload()
+    data.reload(['records'])
   }
 
   async function update(r: AngbaoRecord, patch: Partial<AngbaoRecord>, note: string) {
+    data.patchRecord(r.id, patch) // optimistic: UI updates instantly
     const { error: err } = await supabase.from('angbao_records').update(patch).eq('id', r.id)
-    if (err) return setError(err.message)
-    await logAction('UPDATE_STATUS', `${r.beneficiary_name_snapshot} ${r.year}: ${note}`)
-    data.reload()
+    if (err) {
+      setError(err.message)
+      data.reload(['records']) // roll back to server state
+      return
+    }
+    void logAction('UPDATE_STATUS', `${r.beneficiary_name_snapshot} ${r.year}: ${note}`)
   }
 
   const setPacked = (r: AngbaoRecord, v: boolean) =>
@@ -121,8 +125,8 @@ function Giving({ data, years }: { data: Data; years: number[] }) {
     if (!confirm(`Delete angbao for ${r.beneficiary_name_snapshot}?`)) return
     const { error: err } = await supabase.from('angbao_records').delete().eq('id', r.id)
     if (err) return setError(err.message)
-    await logAction('DELETE_ANGBAO', `${r.beneficiary_name_snapshot} ${r.year} ${sgd(r.amount)}`)
-    data.reload()
+    void logAction('DELETE_ANGBAO', `${r.beneficiary_name_snapshot} ${r.year} ${sgd(r.amount)}`)
+    data.reload(['records'])
   }
 
   return (
@@ -218,23 +222,23 @@ function Receiving({ data, years }: { data: Data; years: number[] }) {
     setError('')
     const amt = Number(amount)
     if (!giver.trim() || !(amt > 0)) return setError('Giver name and a positive amount are required')
-    const { data: u } = await supabase.auth.getUser()
+    const uid = await currentUserId()
     const { error: err } = await supabase.from('received_records').insert({
-      user_id: u.user!.id, year, giver_name: giver.trim(), category_name: category || null,
+      user_id: uid, year, giver_name: giver.trim(), category_name: category || null,
       amount: amt, method, notes: notes.trim() || null,
     })
     if (err) return setError(err.message)
-    await logAction('ADD_RECEIVED', `${giver.trim()} ${year} ${sgd(amt)} ${method}`)
+    void logAction('ADD_RECEIVED', `${giver.trim()} ${year} ${sgd(amt)} ${method}`)
     setGiver(''); setAmount(''); setNotes('')
-    data.reload()
+    data.reload(['received'])
   }
 
   async function del(id: string) {
     if (!confirm('Delete this received record?')) return
     const { error: err } = await supabase.from('received_records').delete().eq('id', id)
     if (err) return setError(err.message)
-    await logAction('DELETE_ANGBAO', `received record ${id}`)
-    data.reload()
+    void logAction('DELETE_ANGBAO', `received record ${id}`)
+    data.reload(['received'])
   }
 
   return (

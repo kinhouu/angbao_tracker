@@ -22,8 +22,8 @@ export default function DashboardPage() {
   const year = picked ?? years[0]
   const [alert, setAlert] = useState<string | null>(sessionStorage.getItem(ALERT_KEY))
 
-  const yr = data.records.filter((r) => r.year === year)
-  const active = yr.filter((r) => r.status === 'active')
+  const yr = useMemo(() => data.records.filter((r) => r.year === year), [data.records, year])
+  const active = useMemo(() => yr.filter((r) => r.status === 'active'), [yr])
   const packed = active.filter((r) => r.is_packed)
   const gifted = active.filter((r) => r.is_gifted)
   const unpacked = active.filter((r) => !r.is_packed)
@@ -31,7 +31,7 @@ export default function DashboardPage() {
   const missed = yr.filter((r) => r.status === 'missed').length
   const recv = data.received.filter((r) => r.year === year)
 
-  const committed = committedNotes(data.records, year)
+  const committed = useMemo(() => committedNotes(data.records, year), [data.records, year])
 
   const byCat = useMemo(() => {
     const m = new Map<string, AngbaoRecord[]>()

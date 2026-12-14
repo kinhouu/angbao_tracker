@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { logAction } from '../lib/audit'
-import { allYears, committedNotes, loadExtraYears, sgd, useAppData } from '../lib/data'
+import { allYears, committedNotes, loadExtraYears, sgd, useAppData, currentUserId } from '../lib/data'
 
 export default function InventoryPage() {
   const data = useAppData()
@@ -20,30 +20,30 @@ export default function InventoryPage() {
     const v = Number(value), q = Number(qty || 0)
     if (!(v > 0) || q < 0) return setError('Enter a positive value')
     if (data.denominations.some((d) => d.value === v)) return setError('Denomination already exists')
-    const { data: u } = await supabase.auth.getUser()
+    const uid = await currentUserId()
     const { error: err } = await supabase.from('denominations').insert({
-      user_id: u.user!.id, value: v, label: `$${v}`, total_quantity: q, is_new_notes: true,
+      user_id: uid, value: v, label: `$${v}`, total_quantity: q, is_new_notes: true,
     })
     if (err) return setError(err.message)
-    await logAction('UPDATE_INVENTORY', `Added $${v} x${q}`)
+    void logAction('UPDATE_INVENTORY', `Added $${v} x${q}`)
     setValue(''); setQty('')
-    data.reload()
+    data.reload(['denominations'])
   }
 
   async function setQuantity(id: string, label: string, q: number) {
     if (!(q >= 0)) return
     const { error: err } = await supabase.from('denominations').update({ total_quantity: q }).eq('id', id)
     if (err) return setError(err.message)
-    await logAction('UPDATE_INVENTORY', `${label} quantity set to ${q}`)
-    data.reload()
+    void logAction('UPDATE_INVENTORY', `${label} quantity set to ${q}`)
+    data.reload(['denominations'])
   }
 
   async function del(id: string, label: string) {
     if (!confirm(`Delete denomination ${label}?`)) return
     const { error: err } = await supabase.from('denominations').delete().eq('id', id)
     if (err) return setError(err.message)
-    await logAction('UPDATE_INVENTORY', `Deleted ${label}`)
-    data.reload()
+    void logAction('UPDATE_INVENTORY', `Deleted ${label}`)
+    data.reload(['denominations'])
   }
 
   return (

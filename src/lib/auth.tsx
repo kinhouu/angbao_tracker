@@ -53,12 +53,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === 'SIGNED_IN' && s) {
         // Defer to avoid deadlocking the auth callback.
         setTimeout(async () => {
+          // Only once per browser session: skip the extra round trips on token refreshes.
+          const flag = `seeded_${s.user.id}`
+          if (sessionStorage.getItem(flag)) return
+          sessionStorage.setItem(flag, '1')
           // Fallback: the on_auth_user_created trigger normally creates this row; never overwrite it.
           await supabase.from('profiles').upsert(
             { id: s.user.id, email: s.user.email, username: s.user.user_metadata?.username },
             { onConflict: 'id', ignoreDuplicates: true },
           )
           await seedDefaultsIfNeeded(s.user.id)
+          window.dispatchEvent(new Event('angbao:seeded'))
         }, 0)
       }
     })

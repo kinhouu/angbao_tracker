@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Archive } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { logAction } from '../lib/audit'
-import { sgd, useAppData } from '../lib/data'
+import { sgd, useAppData, currentUserId } from '../lib/data'
 
 export default function BeneficiariesPage() {
   const data = useAppData()
@@ -20,12 +20,12 @@ export default function BeneficiariesPage() {
     setError('')
     const name = catName.trim()
     if (!name) return
-    const { data: u } = await supabase.auth.getUser()
-    const { error: err } = await supabase.from('categories').insert({ user_id: u.user!.id, name, is_archived: false })
+    const uid = await currentUserId()
+    const { error: err } = await supabase.from('categories').insert({ user_id: uid, name, is_archived: false })
     if (err) return setError(err.message)
-    await logAction('CREATE_CATEGORY', name)
+    void logAction('CREATE_CATEGORY', name)
     setCatName('')
-    data.reload()
+    data.reload(['categories'])
   }
 
   async function addBeneficiary(e: FormEvent) {
@@ -33,15 +33,15 @@ export default function BeneficiariesPage() {
     setError('')
     const name = benName.trim()
     if (!name || !benCat) return setError('Name and an active category are required')
-    const { data: u } = await supabase.auth.getUser()
+    const uid = await currentUserId()
     const { error: err } = await supabase.from('beneficiaries').insert({
-      user_id: u.user!.id, name, category_id: benCat,
+      user_id: uid, name, category_id: benCat,
       default_amount: benAmt ? Number(benAmt) : null, is_archived: false,
     })
     if (err) return setError(err.message)
-    await logAction('CREATE_BENEFICIARY', name)
+    void logAction('CREATE_BENEFICIARY', name)
     setBenName(''); setBenAmt('')
-    data.reload()
+    data.reload(['beneficiaries'])
   }
 
   // Soft delete only: never hard-delete, past records keep their snapshot fields.
@@ -49,8 +49,8 @@ export default function BeneficiariesPage() {
     if (!confirm(`Archive "${name}"? Past records are kept.`)) return
     const { error: err } = await supabase.from(table).update({ is_archived: true }).eq('id', id)
     if (err) return setError(err.message)
-    await logAction('ARCHIVE', `${table}: ${name}`)
-    data.reload()
+    void logAction('ARCHIVE', `${table}: ${name}`)
+    data.reload([table === 'categories' ? 'categories' : 'beneficiaries'])
   }
 
   return (

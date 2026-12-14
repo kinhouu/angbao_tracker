@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { logAction } from '../lib/audit'
 import { ThemeToggle } from '../lib/theme'
 import { useAuth } from '../lib/auth'
+import { DataProvider } from '../lib/data'
 
 const links = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -66,7 +67,9 @@ export default function Layout() {
       </header>
 
       <main className="mx-auto max-w-6xl p-4">
-        <Outlet />
+        <DataProvider>
+          <Outlet />
+        </DataProvider>
       </main>
 
       {/* Mobile bottom tab bar */}
