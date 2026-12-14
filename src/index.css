@@ -10,6 +10,14 @@
   --color-amber-warm: #f59e0b;
 }
 
+html {
+  @apply bg-amber-50;
+  min-height: 100dvh;
+}
+html.dark {
+  @apply bg-slate-900;
+}
+
 body {
   @apply bg-amber-50 text-slate-900 antialiased;
 }

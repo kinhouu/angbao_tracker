@@ -24,9 +24,9 @@ export default function Layout() {
   }
 
   return (
-    <div className="min-h-screen pb-20 md:pb-0">
+    <div className="min-h-dvh pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
       {/* Top bar */}
-      <header className="sticky top-0 z-30 border-b border-gold-400/50 bg-amber-50/90 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90">
+      <header className="sticky top-0 z-30 border-b border-gold-400/50 bg-amber-50/90 pt-[env(safe-area-inset-top)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/90">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
           <span className="text-lg font-bold text-crimson-600 dark:text-amber-warm">🧧 Angbao Tracker</span>
 
