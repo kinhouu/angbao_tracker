@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-crimson-600: #c8102e;
+  --color-crimson-700: #a50d25;
+  --color-gold-400: #f2c14e;
+  --color-gold-500: #d4a017;
+  --color-amber-warm: #f59e0b;
+}
+
+body {
+  @apply bg-amber-50 text-slate-900 antialiased;
+}
+.dark body {
+  @apply bg-slate-900 text-slate-100;
+}
+
+.input {
+  @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-crimson-600 focus:ring-2 focus:ring-crimson-600/30;
+}
+.dark .input {
+  @apply border-slate-600 bg-slate-800 text-slate-100 focus:border-amber-warm focus:ring-amber-warm/30;
+}
+.btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-crimson-600 px-4 py-2 font-medium text-white transition hover:bg-crimson-700 disabled:opacity-50;
+}
+.dark .btn {
+  @apply bg-amber-warm text-slate-900 hover:bg-amber-500;
+}
+.card {
+  @apply rounded-xl border border-gold-400/50 bg-white p-4 shadow-sm;
+}
+.dark .card {
+  @apply border-slate-700 bg-slate-800;
+}
